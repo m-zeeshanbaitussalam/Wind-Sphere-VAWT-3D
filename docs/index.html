@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wind sphere VAWT 3D model</title>
+<style>
+:root{--bg:#eef1f4;--ink:#1d2329;--mut:#5b6670;--line:#c9d0d6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15191d;--ink:#e8ecef;--mut:#9aa5ae;--line:#2d353c}}
+:root[data-theme="dark"]{--bg:#15191d;--ink:#e8ecef;--mut:#9aa5ae;--line:#2d353c}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;font-weight:500;margin:0 0 4px}
+p{margin:0 0 12px;color:var(--mut);font-size:14px;line-height:1.5}
+#v{width:100%;height:480px;background:#2f3a45;border:1px solid var(--line);touch-action:none;cursor:grab}
+#v canvas{display:block;width:100%;height:100%}
+.row{display:grid;grid-template-columns:140px 1fr 64px;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+input[type=range],select{width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button,select{font:inherit;padding:8px 12px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;cursor:pointer}
+select{width:auto}
+.stat{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0;font-size:15px}
+.stat b{font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}
+td{border-top:1px solid var(--line);padding:6px 4px}
+td:last-child{text-align:right}
+</style></head><body><main>
+<h1>Wind sphere VAWT: 3D model</h1>
+<p>Teal side = outer face, orange side = inner scoop face. Drag to rotate the view.</p>
+<div id="v"></div>
+<div class="stat"><span>Wind <b id="wv">7.5 m/s</b></span><span>Rotor <b id="rpm">0 rpm</b></span><span>Tip speed <b id="tip">0 m/s</b></span></div>
+<div class="row"><label for="wd">Wind speed</label><input id="wd" type="range" min="0" max="12" step="0.5" value="7.5"><span>0 to 12</span></div>
+<div class="row"><label for="tw">Blade twist</label><input id="tw" type="range" min="0" max="75" value="60"><span id="twv">60°</span></div>
+<div class="row"><label for="sc">Scoop depth</label><input id="sc" type="range" min="0" max="35" value="22"><span id="scv">22%</span></div>
+<div class="row"><label for="ob">Outward curve</label><input id="ob" type="range" min="0" max="25" value="16"><span id="obv">16%</span></div>
+<div class="row"><label for="an">360° angle</label><input id="an" type="range" min="0" max="360" value="40"><span id="anv">40°</span></div>
+<div class="btns">
+<button id="t360">Play 360° turntable</button>
+<button id="sp">Stop spin</button>
+<select id="sm" aria-label="Playback speed"><option value="0.1">Slow motion 1/10</option><option value="0.03">Slow motion 1/30</option><option value="1">Real speed</option></select>
+</div>
+<table>
+<tr><td>Rotor outer diameter</td><td id="dia">Ø533 mm</td></tr>
+<tr><td>Rotor height</td><td>485 mm</td></tr>
+<tr><td>Blades</td><td>6, max width 130 mm, 1.5 mm sheet</td></tr>
+<tr><td>Shaft / caps</td><td>Ø20 mm / Ø120 mm</td></tr>
+<tr><td>Frame base</td><td>650 × 650 mm, brake casters</td></tr>
+</table>
+<p style="margin-top:10px">RPM is an estimate for a twisted scoop rotor, assuming tip speed ratio about 0.8 (rpm = 27 × wind m/s for R = 0.29 m). Real results depend on build quality, generator load and bearing friction. Slow motion is only for viewing; at real speed the blades look like they spin backwards.</p>
+<p style="margin-top:8px;font-size:12px;opacity:0.75">Authored by <a href="https://github.com/m-zeeshanbaitussalam/Wind-Sphere-VAWT-3D" style="color:inherit">Muhammad Zeeshan</a> · MIT License</p></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+var $=function(i){return document.getElementById(i)};
+var box=$('v');
+var scene=new THREE.Scene();
+var cam=new THREE.PerspectiveCamera(40,1,0.1,100);
+var ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));
+box.appendChild(ren.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,0.8));
+var dl=new THREE.DirectionalLight(0xffffff,1);dl.position.set(6,12,8);scene.add(dl);
+var dl2=new THREE.DirectionalLight(0xffffff,0.5);dl2.position.set(-8,4,-6);scene.add(dl2);
+
+var R=2.5,PHI0=14*Math.PI/180;
+var matOut=new THREE.MeshStandardMaterial({color:0x1fb5a8,metalness:0.25,roughness:0.35,side:THREE.FrontSide});
+var matIn=new THREE.MeshStandardMaterial({color:0xff8a3d,metalness:0.25,roughness:0.35,side:THREE.BackSide});
+var metal=new THREE.MeshStandardMaterial({color:0xaab0b6,metalness:0.8,roughness:0.35});
+var dark=new THREE.MeshStandardMaterial({color:0x26292d,metalness:0.4,roughness:0.5});
+
+function bladeGeo(twistDeg,scoop,bulge){
+  var NT=44,NS=14,tw=twistDeg*Math.PI/180,pos=[],idx=[];
+  for(var i=0;i<=NT;i++){
+    var t=i/NT,phi=PHI0+(Math.PI-2*PHI0)*t;
+    var w=0.85*Math.pow(Math.sin(Math.PI*t),0.7)+0.05;
+    var base=tw*(t-0.5);
+    for(var j=0;j<=NS;j++){
+      var s=j/NS,a=base+(s-0.5)*w;
+      var r=R*(1-scoop*s+bulge*Math.sin(Math.PI*s));
+      pos.push(r*Math.sin(phi)*Math.cos(a),R*Math.cos(phi),r*Math.sin(phi)*Math.sin(a));
+    }
+  }
+  for(var i=0;i<NT;i++)for(var j=0;j<NS;j++){
+    var p=i*(NS+1)+j,q=p+NS+1;
+    idx.push(p,q,p+1,q,q+1,p+1);
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(idx);g.computeVertexNormals();return g;
+}
+
+var rotor=new THREE.Group();rotor.position.y=7.65;scene.add(rotor);
+var blades=[],g0=bladeGeo(60,0.22,0.16);
+for(var k=0;k<6;k++){
+  [matOut,matIn].forEach(function(mt){
+    var m=new THREE.Mesh(g0,mt);m.rotation.y=k*Math.PI/3;rotor.add(m);blades.push(m);
+  });
+}
+function cyl(rt,rb,h,mat,y,parent){
+  var m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,32),mat);
+  m.position.y=y;parent.add(m);return m;
+}
+var capY=R*Math.cos(PHI0);
+cyl(0.6,0.6,0.14,metal,capY+0.07,rotor);
+cyl(0.6,0.6,0.14,metal,-capY-0.07,rotor);
+cyl(0.1,0.1,5.8,metal,-0.25,rotor);
+
+function beam(a,b,w,mat){
+  var A=new THREE.Vector3(a[0],a[1],a[2]),B=new THREE.Vector3(b[0],b[1],b[2]);
+  var m=new THREE.Mesh(new THREE.BoxGeometry(w,w,A.distanceTo(B)),mat);
+  m.position.copy(A).add(B).multiplyScalar(0.5);m.lookAt(B);scene.add(m);
+}
+var yb=0.8,yt=5.0,bo=3.25,to=1.6,sg=[[1,1],[1,-1],[-1,-1],[-1,1]];
+for(var i=0;i<4;i++){
+  var c=sg[i],n=sg[(i+1)%4];
+  beam([c[0]*bo,yb,c[1]*bo],[c[0]*to,yt,c[1]*to],0.22,metal);
+  beam([c[0]*bo,yb,c[1]*bo],[n[0]*bo,yb,n[1]*bo],0.22,metal);
+  beam([c[0]*to,yt,c[1]*to],[n[0]*to,yt,n[1]*to],0.22,metal);
+  var w=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.25,24),dark);
+  w.rotation.z=Math.PI/2;w.position.set(c[0]*bo,0.4,c[1]*bo);scene.add(w);
+}
+var plate=new THREE.Mesh(new THREE.BoxGeometry(3.4,0.14,3.4),metal);plate.position.y=5.07;scene.add(plate);
+cyl(1.0,1.0,1.5,dark,4.15,scene);
+cyl(1.05,1.05,0.1,metal,3.4,scene);
+
+var streaks=[],sm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.45});
+for(var i=0;i<28;i++){
+  var s=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.03,0.03),sm);
+  s.position.set(-10+Math.random()*20,3+Math.random()*8,-4.5+Math.random()*9);
+  scene.add(s);streaks.push(s);
+}
+
+var th=0.7,ph=1.25,dist=19,spin=true,tt=false,drag=false,lx=0,ly=0,tgt=new THREE.Vector3(0,5.2,0);
+function place(){
+  cam.position.set(tgt.x+dist*Math.sin(ph)*Math.sin(th),tgt.y+dist*Math.cos(ph),tgt.z+dist*Math.sin(ph)*Math.cos(th));
+  cam.lookAt(tgt);
+  var d=((th*180/Math.PI)%360+360)%360;
+  $('an').value=Math.round(d);$('anv').textContent=Math.round(d)+'°';
+}
+function fit(){
+  var w=box.clientWidth,h=box.clientHeight;
+  ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
+  dist=w<500?26:19;place();
+}
+addEventListener('resize',fit);fit();
+box.addEventListener('pointerdown',function(e){drag=true;lx=e.clientX;ly=e.clientY;box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointerup',function(){drag=false});
+box.addEventListener('pointermove',function(e){
+  if(!drag)return;
+  th-=(e.clientX-lx)*0.01;
+  ph=Math.min(1.9,Math.max(0.5,ph-(e.clientY-ly)*0.01));
+  lx=e.clientX;ly=e.clientY;place();
+});
+$('an').addEventListener('input',function(){th=(+this.value)*Math.PI/180;place()});
+
+function rebuild(){
+  var t=+$('tw').value,s=+$('sc').value,o=+$('ob').value;
+  $('twv').textContent=t+'°';$('scv').textContent=s+'%';$('obv').textContent=o+'%';
+  var mx=0;for(var q=0;q<=100;q++){mx=Math.max(mx,1-s/100*q/100+o/100*Math.sin(Math.PI*q/100))}$('dia').textContent='Ø'+Math.round(500*mx)+' mm';
+  var g=bladeGeo(t,s/100,o/100);
+  blades.forEach(function(b){b.geometry.dispose();b.geometry=g});
+}
+['tw','sc','ob'].forEach(function(i){$(i).addEventListener('input',rebuild)});
+rebuild();
+
+var rpm=0;
+function wind(){
+  var v=+$('wd').value;rpm=26.8*v;
+  $('wv').textContent=v+' m/s';$('rpm').textContent=Math.round(rpm)+' rpm';
+  $('tip').textContent=(v*0.8).toFixed(1)+' m/s';
+}
+$('wd').addEventListener('input',wind);wind();
+$('sp').addEventListener('click',function(){spin=!spin;this.textContent=spin?'Stop spin':'Start spin'});
+$('t360').addEventListener('click',function(){tt=!tt;this.textContent=tt?'Stop turntable':'Play 360° turntable'});
+
+var last=performance.now();
+(function loop(now){
+  requestAnimationFrame(loop);
+  var dt=Math.min((now-last)/1000,0.05);last=now;
+  var slow=+$('sm').value,v=+$('wd').value;
+  if(spin)rotor.rotation.y-=rpm*Math.PI/30*dt*slow;
+  if(tt){th-=dt*(2*Math.PI/20);place()}
+  streaks.forEach(function(s){
+    s.visible=v>0;
+    s.position.x+=v*0.35*dt*(slow<1?slow*3:1);
+    if(s.position.x>10)s.position.x=-10;
+  });
+  ren.render(scene,cam);
+})(last);
+</script></body></html>
